@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controle de Estoque</title>
+
+<style>
+:root{
+  --roxo:#6c4cff;
+  --roxo-escuro:#4b35c9;
+  --cinza:#f4f5fa;
+  --preto:#0f0f1a;
+  --branco:#fff;
+}
+
+*{box-sizing:border-box;font-family:Inter,system-ui}
+
+body{
+  margin:0;
+  background:var(--cinza);
+  color:var(--preto);
+}
+
+header{
+  background:linear-gradient(135deg,var(--roxo),var(--roxo-escuro));
+  color:#fff;
+  padding:20px;
+  border-radius:0 0 24px 24px;
+}
+
+h1{margin:0;font-size:20px}
+h3{margin-top:0}
+
+.container{
+  padding:16px;
+  max-width:480px;
+  margin:auto;
+}
+
+.card{
+  background:#fff;
+  border-radius:20px;
+  padding:16px;
+  margin-bottom:16px;
+  box-shadow:0 10px 30px rgba(0,0,0,.05);
+}
+
+input,select,button{
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border-radius:12px;
+  border:1px solid #ddd;
+  font-size:14px;
+}
+
+button{
+  background:var(--roxo);
+  color:#fff;
+  border:none;
+  font-weight:600;
+}
+
+button.danger{
+  background:#ff4d4d;
+}
+
+.row{
+  display:flex;
+  gap:8px;
+}
+
+.row button{flex:1}
+
+.list{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  padding:10px 0;
+  border-bottom:1px solid #eee;
+}
+
+.badge{
+  background:var(--roxo);
+  color:#fff;
+  padding:4px 10px;
+  border-radius:20px;
+  font-size:12px;
+}
+
+small{opacity:.6}
+pre{white-space:pre-wrap;font-size:13px}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>📦 Controle de Estoque</h1>
+  <small>Sistema simples e profissional</small>
+</header>
+
+<div class="container">
+
+<!-- ADICIONAR PRODUTO -->
+<div class="card">
+  <h3>Adicionar produto</h3>
+  <input id="nome" placeholder="Nome do produto">
+  <input id="categoria" placeholder="Categoria">
+  <input id="qtd" type="number" placeholder="Quantidade inicial">
+  <button onclick="addProduto()">Adicionar</button>
+</div>
+
+<!-- PRODUTOS -->
+<div class="card">
+  <h3>Produtos cadastrados</h3>
+  <div id="produtos"></div>
+</div>
+
+<!-- MOVIMENTAÇÃO -->
+<div class="card">
+  <h3>Lançar movimentação</h3>
+  <select id="prodSelect"></select>
+  <select id="tipo">
+    <option value="entrada">Entrada</option>
+    <option value="saida">Saída</option>
+  </select>
+  <input id="qtdMov" type="number" placeholder="Quantidade">
+  <button onclick="movimentar()">Lançar</button>
+</div>
+
+<!-- HISTÓRICO -->
+<div class="card">
+  <h3>Histórico</h3>
+  <input type="date" id="filtroData" onchange="render()">
+  <select id="filtroCat" onchange="render()">
+    <option value="">Todas as categorias</option>
+  </select>
+  <div id="historico"></div>
+</div>
+
+<!-- RESUMO -->
+<div class="card">
+  <h3>Análise por período</h3>
+  <input type="date" id="ini">
+  <input type="date" id="fim">
+  <select id="catResumo">
+    <option value="">Todas as categorias</option>
+  </select>
+  <button onclick="gerarResumo()">Gerar análise</button>
+  <pre id="resumo"></pre>
+  <button onclick="enviarResumo()">Enviar para WhatsApp</button>
+</div>
+
+</div>
+
+<script>
+let produtos = JSON.parse(localStorage.getItem("produtos")) || [];
+let historico = JSON.parse(localStorage.getItem("historico")) || [];
+
+function salvar(){
+  localStorage.setItem("produtos",JSON.stringify(produtos));
+  localStorage.setItem("historico",JSON.stringify(historico));
+  render();
+}
+
+function addProduto(){
+  if(!nome.value || !categoria.value) return;
+
+  const data = new Date().toLocaleString();
+
+  const p = {
+    id:Date.now(),
+    nome:nome.value,
+    cat:categoria.value,
+    qtd:+qtd.value || 0,
+    data
+  };
+
+  produtos.push(p);
+  historico.push({
+    tipo:"criação",
+    produto:p.nome,
+    cat:p.cat,
+    qtd:p.qtd,
+    data
+  });
+
+  nome.value=categoria.value=qtd.value="";
+  salvar();
+}
+
+function removerProduto(id){
+  const p = produtos.find(p=>p.id===id);
+  historico.push({
+    tipo:"remoção",
+    produto:p.nome,
+    cat:p.cat,
+    qtd:p.qtd,
+    data:new Date().toLocaleString()
+  });
+  produtos = produtos.filter(p=>p.id!==id);
+  salvar();
+}
+
+function movimentar(){
+  const p = produtos.find(p=>p.id==prodSelect.value);
+  let q = +qtdMov.value;
+  if(tipo.value==="saida") q*=-1;
+  p.qtd+=q;
+
+  historico.push({
+    tipo:tipo.value,
+    produto:p.nome,
+    cat:p.cat,
+    qtd:q,
+    data:new Date().toLocaleString()
+  });
+
+  qtdMov.value="";
+  salvar();
+}
+
+function gerarResumo(){
+  let texto = `📦 ANÁLISE DE ESTOQUE\n`;
+  texto += `Período: ${ini.value} a ${fim.value}\n\n`;
+
+  const filtrado = historico.filter(h=>{
+    if(catResumo.value && h.cat!==catResumo.value) return false;
+    if(ini.value && new Date(h.data) < new Date(ini.value)) return false;
+    if(fim.value && new Date(h.data) > new Date(fim.value+"T23:59")) return false;
+    return true;
+  });
+
+  texto += `Movimentações: ${filtrado.length}\n\n`;
+  filtrado.forEach(h=>{
+    texto += `• ${h.data} | ${h.produto} | ${h.tipo} | ${h.qtd}\n`;
+  });
+
+  resumo.textContent = texto;
+}
+
+function enviarResumo(){
+  window.open(`https://wa.me/?text=${encodeURIComponent(resumo.textContent)}`);
+}
+
+function render(){
+  produtosDiv();
+  selects();
+  historicoDiv();
+}
+
+function produtosDiv(){
+  produtos.innerHTML="";
+  produtos.forEach(p=>{
+    produtos.innerHTML+=`
+    <div class="list">
+      <div>
+        <strong>${p.nome}</strong><br>
+        <small>${p.cat} • ${p.qtd} un</small>
+      </div>
+      <button class="danger" onclick="removerProduto(${p.id})">✕</button>
+    </div>`;
+  });
+}
+
+function selects(){
+  prodSelect.innerHTML="";
+  filtroCat.innerHTML='<option value="">Todas as categorias</option>';
+  catResumo.innerHTML='<option value="">Todas as categorias</option>';
+
+  [...new Set(produtos.map(p=>p.cat))].forEach(c=>{
+    filtroCat.innerHTML+=`<option>${c}</option>`;
+    catResumo.innerHTML+=`<option>${c}</option>`;
+  });
+
+  produtos.forEach(p=>{
+    prodSelect.innerHTML+=`<option value="${p.id}">${p.nome}</option>`;
+  });
+}
+
+function historicoDiv(){
+  historico.innerHTML="";
+  historico.slice().reverse().filter(h=>{
+    if(filtroCat.value && h.cat!==filtroCat.value) return false;
+    if(filtroData.value && !h.data.includes(filtroData.value.split("-").reverse().join("/"))) return false;
+    return true;
+  }).forEach(h=>{
+    historico.innerHTML+=`
+    <div class="list">
+      <div>
+        <strong>${h.produto}</strong><br>
+        <small>${h.tipo} • ${h.cat} • ${h.data}</small>
+      </div>
+      <span class="badge">${h.qtd}</span>
+    </div>`;
+  });
+}
+
+render();
+</script>
+
+</body>
+</html>
